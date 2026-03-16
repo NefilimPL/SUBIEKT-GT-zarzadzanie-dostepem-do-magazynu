@@ -1,1 +1,1 @@
-# SUBIEKT-GT-zarz-dzanie-dost-pem-do-magazyn-w
+# SUBIEKT-GT Zarządzanie dostępem do magazynow subiekta przez wskazanych użytkowników używając połączenia z SQL
