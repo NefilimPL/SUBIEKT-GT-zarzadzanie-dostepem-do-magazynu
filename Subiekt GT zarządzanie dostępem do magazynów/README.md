@@ -22,6 +22,9 @@ Desktopowa aplikacja w Pythonie do zarządzania dostępem użytkowników Subiekt
 - SQL Server ODBC Driver 17 lub 18
 - pakiety z `requirements.txt`
 
+Automatyczna instalacja dotyczy pakietow Python. Sterownik ODBC dla SQL Server
+nadal musi byc zainstalowany w systemie operacyjnym.
+
 ## Instalacja
 
 ```bash
@@ -30,6 +33,10 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
+
+Przy uruchomieniu aplikacja wykrywa brakujace pakiety z `requirements.txt` i pyta
+o ich instalacje. Jezeli da sie pokazac proste okno GUI, potwierdzenie pojawi sie
+w okienku. W przeciwnym razie aplikacja zapyta w konsoli.
 
 Na Windows aktywacja środowiska zwykle wygląda tak:
 

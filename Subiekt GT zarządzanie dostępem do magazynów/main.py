@@ -1,13 +1,27 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
-try:
-    from PySide6.QtWidgets import QApplication, QMessageBox
-except Exception as exc:  # pragma: no cover - zalezne od srodowiska
-    raise SystemExit(
-        "Brak biblioteki PySide6. Zainstaluj zaleznosci poleceniem: pip install -r requirements.txt"
-    ) from exc
+from app.bootstrap import DependencyBootstrapper
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+REQUIREMENTS_PATH = PROJECT_DIR / "requirements.txt"
+
+
+def ensure_runtime_dependencies() -> None:
+    bootstrapper = DependencyBootstrapper(
+        requirements_path=REQUIREMENTS_PATH,
+        script_path=Path(__file__).resolve(),
+    )
+    if not bootstrapper.ensure_dependencies():
+        raise SystemExit(1)
+
+
+ensure_runtime_dependencies()
+
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app.config import ConfigStore
 from app.database import DatabaseClient
