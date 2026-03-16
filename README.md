@@ -1,0 +1,1 @@
+# SUBIEKT-GT-zarz-dzanie-dost-pem-do-magazyn-w
