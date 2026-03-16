@@ -1,0 +1,623 @@
+from __future__ import annotations
+
+import json
+from contextlib import contextmanager
+
+from PySide6.QtCore import QMimeData, Qt, Signal
+from PySide6.QtGui import QDrag
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QComboBox,
+    QFrame,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QStatusBar,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.config import ConfigStore, DatabaseProfile
+from app.config_dialog import ConfigDialog
+from app.database import DatabaseClient
+from app.defaults import APP_NAME
+
+
+class UserListWidget(QListWidget):
+    access_change_requested = Signal(str, object)
+    MIME_TYPE = "application/x-subiekt-user"
+
+    def __init__(self, mode: str, parent=None):
+        super().__init__(parent)
+        self.mode = mode
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDefaultDropAction(Qt.MoveAction)
+
+    def startDrag(self, supported_actions) -> None:  # noqa: ARG002
+        item = self.currentItem()
+        if item is None:
+            return
+        payload = {
+            "source_mode": self.mode,
+            "user": item.data(Qt.UserRole),
+        }
+        mime = QMimeData()
+        mime.setData(self.MIME_TYPE, json.dumps(payload).encode("utf-8"))
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        drag.exec(Qt.MoveAction)
+
+    def dragEnterEvent(self, event) -> None:
+        if event.mimeData().hasFormat(self.MIME_TYPE):
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event) -> None:
+        if event.mimeData().hasFormat(self.MIME_TYPE):
+            event.acceptProposedAction()
+            return
+        super().dragMoveEvent(event)
+
+    def dropEvent(self, event) -> None:
+        if not event.mimeData().hasFormat(self.MIME_TYPE):
+            super().dropEvent(event)
+            return
+        payload = json.loads(bytes(event.mimeData().data(self.MIME_TYPE)).decode("utf-8"))
+        if payload.get("source_mode") == self.mode:
+            event.ignore()
+            return
+        self.access_change_requested.emit(self.mode, payload.get("user"))
+        event.acceptProposedAction()
+
+    def selected_user(self):
+        item = self.currentItem()
+        return item.data(Qt.UserRole) if item is not None else None
+
+
+class MainWindow(QMainWindow):
+    def __init__(
+        self,
+        store: ConfigStore,
+        db_client: DatabaseClient,
+        logger,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.store = store
+        self.db_client = db_client
+        self.logger = logger
+        self.config = self.store.load()
+
+        self.setWindowTitle(APP_NAME)
+        self.resize(1540, 960)
+
+        self._build_ui()
+        self._apply_styles()
+        self._load_profiles()
+
+    def _build_ui(self) -> None:
+        root = QWidget(self)
+        root_layout = QVBoxLayout(root)
+        root_layout.setContentsMargins(20, 20, 20, 20)
+        root_layout.setSpacing(16)
+        self.setCentralWidget(root)
+
+        hero = QFrame(self)
+        hero.setObjectName("heroFrame")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(24, 20, 24, 20)
+        title = QLabel("Subiekt GT: dostęp do magazynów", self)
+        title.setObjectName("heroTitle")
+        subtitle = QLabel(
+            "Wybierz profil serwera, bazę danych i magazyn, a następnie przeciągaj użytkowników między listami.",
+            self,
+        )
+        subtitle.setWordWrap(True)
+        subtitle.setObjectName("heroSubtitle")
+        hero_layout.addWidget(title)
+        hero_layout.addWidget(subtitle)
+
+        metrics_layout = QHBoxLayout()
+        self.total_users_value = self._create_metric_card(metrics_layout, "Wszyscy użytkownicy")
+        self.with_access_value = self._create_metric_card(metrics_layout, "Z dostępem")
+        self.without_access_value = self._create_metric_card(metrics_layout, "Bez dostępu")
+        hero_layout.addLayout(metrics_layout)
+        root_layout.addWidget(hero)
+
+        toolbar = QFrame(self)
+        toolbar.setObjectName("toolbarFrame")
+        toolbar_layout = QHBoxLayout(toolbar)
+        toolbar_layout.setContentsMargins(18, 16, 18, 16)
+        toolbar_layout.setSpacing(12)
+
+        self.profile_combo = QComboBox(self)
+        self.profile_combo.currentIndexChanged.connect(self._on_profile_selected)
+
+        self.database_combo = QComboBox(self)
+        self.database_combo.currentIndexChanged.connect(self._on_database_selected)
+
+        self.warehouse_combo = QComboBox(self)
+        self.warehouse_combo.currentIndexChanged.connect(self._on_warehouse_selected)
+
+        self.refresh_button = QPushButton("Odśwież", self)
+        self.refresh_button.clicked.connect(self.refresh_all)
+        self.config_button = QPushButton("Konfiguracja SQL", self)
+        self.config_button.clicked.connect(self._open_config_dialog)
+
+        toolbar_layout.addWidget(QLabel("Profil serwera", self))
+        toolbar_layout.addWidget(self.profile_combo, 2)
+        toolbar_layout.addWidget(QLabel("Baza danych", self))
+        toolbar_layout.addWidget(self.database_combo, 1)
+        toolbar_layout.addWidget(QLabel("Magazyn", self))
+        toolbar_layout.addWidget(self.warehouse_combo, 1)
+        toolbar_layout.addWidget(self.refresh_button)
+        toolbar_layout.addWidget(self.config_button)
+        root_layout.addWidget(toolbar)
+
+        content_splitter = QSplitter(Qt.Vertical, self)
+
+        lists_container = QWidget(self)
+        lists_layout = QHBoxLayout(lists_container)
+        lists_layout.setContentsMargins(0, 0, 0, 0)
+        lists_layout.setSpacing(16)
+
+        self.users_without_access_list = UserListWidget("without_access", self)
+        self.users_without_access_list.itemDoubleClicked.connect(
+            lambda _item: self._move_selected_user("with_access")
+        )
+        self.users_without_access_list.access_change_requested.connect(
+            self._change_access_via_drag
+        )
+
+        self.users_with_access_list = UserListWidget("with_access", self)
+        self.users_with_access_list.itemDoubleClicked.connect(
+            lambda _item: self._move_selected_user("without_access")
+        )
+        self.users_with_access_list.access_change_requested.connect(
+            self._change_access_via_drag
+        )
+
+        left_group = self._build_user_group(
+            "Użytkownicy bez dostępu",
+            "Przeciągnij do prawej lub użyj przycisku, aby nadać dostęp.",
+            self.users_without_access_list,
+            "Nadaj dostęp",
+            lambda: self._move_selected_user("with_access"),
+        )
+        right_group = self._build_user_group(
+            "Użytkownicy z dostępem",
+            "Przeciągnij do lewej lub użyj przycisku, aby odebrać dostęp.",
+            self.users_with_access_list,
+            "Odbierz dostęp",
+            lambda: self._move_selected_user("without_access"),
+        )
+        lists_layout.addWidget(left_group, 1)
+        lists_layout.addWidget(right_group, 1)
+        content_splitter.addWidget(lists_container)
+
+        all_users_group = QGroupBox("Wszyscy użytkownicy w wybranej bazie", self)
+        all_users_layout = QVBoxLayout(all_users_group)
+        self.all_users_table = QTableWidget(0, 2, self)
+        self.all_users_table.setHorizontalHeaderLabels(["ID użytkownika", "Identyfikator"])
+        self.all_users_table.horizontalHeader().setStretchLastSection(True)
+        self.all_users_table.verticalHeader().setVisible(False)
+        self.all_users_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.all_users_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.all_users_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        all_users_layout.addWidget(self.all_users_table)
+        content_splitter.addWidget(all_users_group)
+        content_splitter.setStretchFactor(0, 3)
+        content_splitter.setStretchFactor(1, 2)
+        root_layout.addWidget(content_splitter, 1)
+
+        status_bar = QStatusBar(self)
+        self.setStatusBar(status_bar)
+        self._set_status("Otwórz konfigurację lub wybierz zapisany profil połączenia.")
+
+    def _create_metric_card(self, layout: QHBoxLayout, title: str) -> QLabel:
+        frame = QFrame(self)
+        frame.setObjectName("metricCard")
+        frame_layout = QVBoxLayout(frame)
+        label = QLabel(title, self)
+        label.setObjectName("metricTitle")
+        value = QLabel("0", self)
+        value.setObjectName("metricValue")
+        frame_layout.addWidget(label)
+        frame_layout.addWidget(value)
+        layout.addWidget(frame)
+        return value
+
+    def _build_user_group(
+        self,
+        title: str,
+        description: str,
+        widget: UserListWidget,
+        button_text: str,
+        action,
+    ) -> QGroupBox:
+        group = QGroupBox(title, self)
+        layout = QVBoxLayout(group)
+        info = QLabel(description, self)
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        layout.addWidget(widget, 1)
+        button = QPushButton(button_text, self)
+        button.clicked.connect(action)
+        layout.addWidget(button)
+        return group
+
+    def _apply_styles(self) -> None:
+        self.setStyleSheet(
+            """
+            QMainWindow {
+                background: #f5f1e8;
+            }
+            #heroFrame {
+                background: qlineargradient(
+                    x1: 0, y1: 0, x2: 1, y2: 1,
+                    stop: 0 #20343b,
+                    stop: 1 #8a6a40
+                );
+                border-radius: 20px;
+            }
+            #heroTitle {
+                color: #fff8ef;
+                font-size: 30px;
+                font-weight: 700;
+            }
+            #heroSubtitle {
+                color: #efe2cf;
+                font-size: 14px;
+                padding-bottom: 10px;
+            }
+            #toolbarFrame, QGroupBox, #metricCard {
+                background: rgba(255, 251, 245, 0.94);
+                border: 1px solid #d8c8b5;
+                border-radius: 18px;
+            }
+            QGroupBox {
+                margin-top: 12px;
+                padding-top: 12px;
+                font-weight: 600;
+            }
+            #metricTitle {
+                color: #6e5a43;
+                font-size: 12px;
+                text-transform: uppercase;
+            }
+            #metricValue {
+                color: #20343b;
+                font-size: 28px;
+                font-weight: 700;
+            }
+            QPushButton {
+                background: #20343b;
+                color: white;
+                border: 0;
+                border-radius: 12px;
+                padding: 10px 16px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background: #2a464f;
+            }
+            QPushButton:pressed {
+                background: #15282d;
+            }
+            QComboBox, QListWidget, QTableWidget, QLineEdit, QPlainTextEdit, QSpinBox {
+                background: #fffef9;
+                border: 1px solid #d8c8b5;
+                border-radius: 12px;
+                padding: 8px;
+                selection-background-color: #c8823e;
+                selection-color: white;
+            }
+            QStatusBar {
+                background: #20343b;
+                color: #fff8ef;
+            }
+            """
+        )
+
+    @contextmanager
+    def _busy(self):
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            yield
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def _set_status(self, text: str) -> None:
+        if self.statusBar() is not None:
+            self.statusBar().showMessage(text)
+
+    def _load_profiles(self) -> None:
+        self.profile_combo.blockSignals(True)
+        self.profile_combo.clear()
+        for profile in self.config.profiles:
+            self.profile_combo.addItem(profile.name, profile.id)
+
+        if not self.config.profiles:
+            self.profile_combo.blockSignals(False)
+            self._clear_screen()
+            self._set_status("Brak profili połączeń. Otwórz konfigurację SQL.")
+            return
+
+        selected_id = self.config.selected_profile_id or self.config.profiles[0].id
+        index = self.profile_combo.findData(selected_id)
+        if index < 0:
+            index = 0
+        self.profile_combo.setCurrentIndex(index)
+        self.profile_combo.blockSignals(False)
+        self.refresh_all()
+
+    def _current_profile(self) -> DatabaseProfile | None:
+        profile_id = self.profile_combo.currentData()
+        return self.config.find_profile(profile_id) if profile_id else None
+
+    def _current_database_name(self) -> str:
+        database_name = self.database_combo.currentData()
+        return database_name or self.database_combo.currentText().strip()
+
+    def _current_warehouse_symbol(self) -> str:
+        warehouse_symbol = self.warehouse_combo.currentData()
+        return warehouse_symbol or self.warehouse_combo.currentText().strip()
+
+    def refresh_all(self, *_args) -> None:
+        profile = self._current_profile()
+        if profile is None:
+            self._clear_screen()
+            return
+
+        try:
+            with self._busy():
+                databases = self.db_client.list_databases(profile)
+        except Exception as exc:
+            self.logger.exception("Nie udało się pobrać listy baz danych.")
+            self._show_error("Błąd pobierania baz danych", exc)
+            return
+
+        self._populate_databases(profile, databases)
+        self._refresh_selected_database_data()
+
+    def _populate_databases(
+        self,
+        profile: DatabaseProfile,
+        databases: list[dict],
+    ) -> None:
+        current_database = profile.database.strip()
+        names: list[str] = []
+        seen: set[str] = set()
+
+        for database in databases:
+            name = str(database.get("name", "")).strip()
+            if not name or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            names.append(name)
+
+        if current_database and current_database.lower() not in seen:
+            names.append(current_database)
+
+        self.database_combo.blockSignals(True)
+        self.database_combo.clear()
+        for name in names:
+            self.database_combo.addItem(name, name)
+
+        if names:
+            selected_index = 0
+            if current_database:
+                existing_index = self.database_combo.findData(current_database)
+                if existing_index >= 0:
+                    selected_index = existing_index
+            self.database_combo.setCurrentIndex(selected_index)
+        self.database_combo.blockSignals(False)
+
+    def _refresh_selected_database_data(self) -> None:
+        profile = self._current_profile()
+        database_name = self._current_database_name()
+        if profile is None or not database_name:
+            self._clear_database_data()
+            return
+
+        profile.database = database_name
+        self.store.save(self.config)
+
+        try:
+            with self._busy():
+                warehouses = self.db_client.list_warehouses(profile)
+                all_users = self.db_client.list_all_users(profile)
+        except Exception as exc:
+            self.logger.exception("Nie udało się odświeżyć danych wybranej bazy.")
+            self._show_error("Błąd odświeżania danych bazy", exc)
+            return
+
+        self._populate_warehouses(profile, warehouses)
+        self._populate_all_users(all_users)
+        self.total_users_value.setText(str(len(all_users)))
+        self._set_status(
+            f"Załadowano bazę '{database_name}' z profilu '{profile.name}'."
+        )
+        self._refresh_access_lists()
+
+    def _populate_warehouses(
+        self,
+        profile: DatabaseProfile,
+        warehouses: list[dict],
+    ) -> None:
+        preferred_symbol = profile.last_warehouse_symbol
+        self.warehouse_combo.blockSignals(True)
+        self.warehouse_combo.clear()
+        for warehouse in warehouses:
+            label = warehouse["symbol"]
+            if warehouse["name"]:
+                label = f"{warehouse['symbol']} - {warehouse['name']}"
+            self.warehouse_combo.addItem(label, warehouse["symbol"])
+
+        if not warehouses:
+            self.warehouse_combo.blockSignals(False)
+            self._clear_access_lists()
+            return
+
+        selected_index = 0
+        if preferred_symbol:
+            existing_index = self.warehouse_combo.findData(preferred_symbol)
+            if existing_index >= 0:
+                selected_index = existing_index
+        self.warehouse_combo.setCurrentIndex(selected_index)
+        self.warehouse_combo.blockSignals(False)
+
+    def _populate_all_users(self, users: list[dict]) -> None:
+        self.all_users_table.setRowCount(len(users))
+        for row, user in enumerate(users):
+            self.all_users_table.setItem(row, 0, QTableWidgetItem(str(user["id"])))
+            self.all_users_table.setItem(row, 1, QTableWidgetItem(user["identifier"]))
+
+    def _refresh_access_lists(self) -> None:
+        profile = self._current_profile()
+        warehouse_symbol = self._current_warehouse_symbol()
+        if profile is None or not warehouse_symbol:
+            self._clear_access_lists()
+            return
+
+        profile.last_warehouse_symbol = warehouse_symbol
+        self.store.save(self.config)
+
+        try:
+            with self._busy():
+                without_access = self.db_client.list_users_without_access(
+                    profile, warehouse_symbol
+                )
+                with_access = self.db_client.list_users_with_access(profile, warehouse_symbol)
+        except Exception as exc:
+            self.logger.exception("Nie udało się odświeżyć list dostępu.")
+            self._show_error("Błąd odświeżania dostępu", exc)
+            return
+
+        self._populate_user_list(self.users_without_access_list, without_access)
+        self._populate_user_list(self.users_with_access_list, with_access)
+        self.without_access_value.setText(str(len(without_access)))
+        self.with_access_value.setText(str(len(with_access)))
+        self._set_status(
+            f"Magazyn '{warehouse_symbol}' w bazie '{profile.database}' został odświeżony."
+        )
+
+    def _populate_user_list(self, widget: UserListWidget, users: list[dict]) -> None:
+        widget.clear()
+        for user in users:
+            item = QListWidgetItem(user["display"])
+            item.setData(Qt.UserRole, user)
+            widget.addItem(item)
+
+    def _change_access_via_drag(self, target_mode: str, user: dict) -> None:
+        self._change_access(target_mode, user)
+
+    def _move_selected_user(self, target_mode: str) -> None:
+        source_widget = (
+            self.users_without_access_list
+            if target_mode == "with_access"
+            else self.users_with_access_list
+        )
+        user = source_widget.selected_user()
+        if user is None:
+            return
+        self._change_access(target_mode, user)
+
+    def _change_access(self, target_mode: str, user: dict) -> None:
+        profile = self._current_profile()
+        database_name = self._current_database_name()
+        warehouse_symbol = self._current_warehouse_symbol()
+        if profile is None or not database_name or not warehouse_symbol:
+            QMessageBox.warning(
+                self,
+                "Brak kontekstu",
+                "Najpierw wybierz profil serwera, bazę danych i magazyn.",
+            )
+            return
+
+        try:
+            with self._busy():
+                if target_mode == "with_access":
+                    self.db_client.grant_access(profile, warehouse_symbol, user["id"])
+                    action_name = "nadano dostęp"
+                else:
+                    self.db_client.revoke_access(profile, warehouse_symbol, user["id"])
+                    action_name = "odebrano dostęp"
+                without_access = self.db_client.list_users_without_access(
+                    profile, warehouse_symbol
+                )
+                with_access = self.db_client.list_users_with_access(profile, warehouse_symbol)
+        except Exception as exc:
+            self.logger.exception("Zmiana dostępu zakończyła się błędem.")
+            self._show_error("Błąd zmiany dostępu", exc)
+            return
+
+        self._populate_user_list(self.users_without_access_list, without_access)
+        self._populate_user_list(self.users_with_access_list, with_access)
+        self.without_access_value.setText(str(len(without_access)))
+        self.with_access_value.setText(str(len(with_access)))
+        self._set_status(
+            f"Użytkownikowi '{user['identifier']}' {action_name} w bazie '{database_name}' dla magazynu '{warehouse_symbol}'."
+        )
+
+    def _on_profile_selected(self, *_args) -> None:
+        profile = self._current_profile()
+        if profile is None:
+            return
+        self.config.selected_profile_id = profile.id
+        self.store.save(self.config)
+        self.refresh_all()
+
+    def _on_database_selected(self, *_args) -> None:
+        profile = self._current_profile()
+        database_name = self._current_database_name()
+        if profile is None or not database_name:
+            return
+        profile.database = database_name
+        self.store.save(self.config)
+        self._refresh_selected_database_data()
+
+    def _on_warehouse_selected(self, *_args) -> None:
+        self._refresh_access_lists()
+
+    def _open_config_dialog(self, *_args) -> None:
+        dialog = ConfigDialog(self.store, self.config, self.db_client, self.logger, self)
+        dialog.exec()
+        self.config = self.store.load()
+        self._load_profiles()
+
+    def _clear_access_lists(self) -> None:
+        self.users_without_access_list.clear()
+        self.users_with_access_list.clear()
+        self.without_access_value.setText("0")
+        self.with_access_value.setText("0")
+
+    def _clear_database_data(self) -> None:
+        self.warehouse_combo.clear()
+        self.all_users_table.setRowCount(0)
+        self.total_users_value.setText("0")
+        self._clear_access_lists()
+
+    def _clear_screen(self) -> None:
+        self.database_combo.clear()
+        self._clear_database_data()
+
+    def _show_error(self, title: str, exc: Exception) -> None:
+        QMessageBox.critical(
+            self,
+            title,
+            f"{exc}\n\nSzczegóły techniczne zostały zapisane w logach TXT.",
+        )

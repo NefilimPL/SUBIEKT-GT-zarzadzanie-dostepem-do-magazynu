@@ -1,0 +1,29 @@
+{
+  "selected_profile_id": "example-profile-id",
+  "profiles": [
+    {
+      "id": "example-profile-id",
+      "name": "Przykładowy serwer WIP",
+      "server": ".\\SQLEXPRESS",
+      "port": "",
+      "database": "WIP",
+      "authentication_mode": "windows",
+      "username": "",
+      "password": "",
+      "use_windows_auth": true,
+      "driver": "ODBC Driver 17 for SQL Server",
+      "timeout_seconds": 5,
+      "extra_connection_string": "TrustServerCertificate=yes;",
+      "sql": {
+        "list_databases": "SELECT\n    name AS database_name\nFROM sys.databases\nWHERE state_desc = 'ONLINE'\n  AND database_id > 4\nORDER BY name;",
+        "list_warehouses": "SELECT\n    mag_Id AS warehouse_id,\n    mag_Symbol AS warehouse_symbol,\n    mag_Nazwa AS warehouse_name\nFROM sl_Magazyn\nORDER BY mag_Symbol;",
+        "list_all_users": "SELECT\n    uz_Id AS user_id,\n    uz_Identyfikator AS user_identifier\nFROM pd_Uzytkownik\nWHERE uz_Status = 1\nORDER BY uz_Identyfikator;",
+        "list_users_with_access": "DECLARE @MagId INT = (\n    SELECT TOP (1) mag_Id\n    FROM sl_Magazyn\n    WHERE mag_Symbol = {{warehouse_symbol}}\n);\n\nSELECT\n    u.uz_Id AS user_id,\n    u.uz_Identyfikator AS user_identifier\nFROM pd_Uzytkownik u\nWHERE u.uz_Status = 1\n  AND NOT EXISTS (\n      SELECT 1\n      FROM sl_MagazynProfil p\n      WHERE p.pf_IdObiektu = @MagId\n        AND p.pf_idUzytkownika = u.uz_Id\n  )\nORDER BY u.uz_Identyfikator;",
+        "list_users_without_access": "DECLARE @MagId INT = (\n    SELECT TOP (1) mag_Id\n    FROM sl_Magazyn\n    WHERE mag_Symbol = {{warehouse_symbol}}\n);\n\nSELECT\n    u.uz_Id AS user_id,\n    u.uz_Identyfikator AS user_identifier\nFROM pd_Uzytkownik u\nWHERE u.uz_Status = 1\n  AND EXISTS (\n      SELECT 1\n      FROM sl_MagazynProfil p\n      WHERE p.pf_IdObiektu = @MagId\n        AND p.pf_idUzytkownika = u.uz_Id\n  )\nORDER BY u.uz_Identyfikator;",
+        "grant_access": "DELETE p\nFROM sl_MagazynProfil p\nJOIN sl_Magazyn m ON m.mag_Id = p.pf_IdObiektu\nWHERE p.pf_idUzytkownika = {{user_id}}\n  AND m.mag_Symbol = {{warehouse_symbol}};",
+        "revoke_access": "DECLARE @MagId INT = (\n    SELECT TOP (1) mag_Id\n    FROM sl_Magazyn\n    WHERE mag_Symbol = {{warehouse_symbol}}\n);\n\nIF @MagId IS NOT NULL\nAND NOT EXISTS (\n    SELECT 1\n    FROM sl_MagazynProfil\n    WHERE pf_IdObiektu = @MagId\n      AND pf_idUzytkownika = {{user_id}}\n)\nBEGIN\n    INSERT INTO sl_MagazynProfil (pf_IdObiektu, pf_idUzytkownika)\n    VALUES (@MagId, {{user_id}});\nEND;"
+      },
+      "last_warehouse_symbol": ""
+    }
+  ]
+}
