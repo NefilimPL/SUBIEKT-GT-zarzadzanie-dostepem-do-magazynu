@@ -16,6 +16,7 @@ from app.defaults import (
     EXAMPLE_PROFILE_NAME,
     EXAMPLE_PROFILE_NAME_DISPLAY,
     EXAMPLE_SERVER,
+    LEGACY_DEFAULT_SQL,
 )
 
 EXAMPLE_PROFILE_NAMES = frozenset(
@@ -40,7 +41,15 @@ class SqlTemplates:
     def from_dict(cls, data: dict[str, Any] | None) -> "SqlTemplates":
         merged = dict(DEFAULT_SQL)
         if data:
-            merged.update({key: value for key, value in data.items() if key in merged and value})
+            migrated_values: dict[str, str] = {}
+            for key, value in data.items():
+                if key not in merged or not value:
+                    continue
+                if value == LEGACY_DEFAULT_SQL.get(key):
+                    migrated_values[key] = merged[key]
+                    continue
+                migrated_values[key] = value
+            merged.update(migrated_values)
         return cls(**merged)
 
     def to_dict(self) -> dict[str, str]:

@@ -88,23 +88,113 @@ PLACEHOLDER_HELP = (
     "Wstawiane sa jako parametry SQL, bez recznego konkatenowania wartosci."
 )
 
-DEFAULT_SQL = {
-    "list_databases": """
+
+def _sql_nvarchar_literal(value: str) -> str:
+    return "N'" + value.replace("'", "''") + "'"
+
+
+def _user_full_name_expression(prefix: str = "") -> tuple[str, str, str, str]:
+    identifier = f"{prefix}uz_Identyfikator"
+    first_name = f"{prefix}uz_Imie"
+    last_name = f"{prefix}uz_Nazwisko"
+    fallback = f"{identifier} AS user_full_name"
+    both_names = (
+        "LTRIM(RTRIM(CONCAT("
+        f"COALESCE(NULLIF({first_name}, ''), ''), "
+        "CASE "
+        f"WHEN NULLIF({first_name}, '') IS NOT NULL "
+        f"AND NULLIF({last_name}, '') IS NOT NULL THEN ' ' "
+        "ELSE '' END, "
+        f"COALESCE(NULLIF({last_name}, ''), '')"
+        "))) AS user_full_name"
+    )
+    first_only = f"COALESCE(NULLIF({first_name}, ''), {identifier}) AS user_full_name"
+    last_only = f"COALESCE(NULLIF({last_name}, ''), {identifier}) AS user_full_name"
+    return fallback, both_names, first_only, last_only
+
+
+def _user_full_name_preamble(prefix: str = "") -> str:
+    fallback, both_names, first_only, last_only = _user_full_name_expression(prefix)
+    return f"""
+DECLARE @UserTableId INT = COALESCE(OBJECT_ID(N'dbo.pd_Uzytkownik'), OBJECT_ID(N'pd_Uzytkownik'));
+DECLARE @HasFirstName BIT = CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM sys.columns
+        WHERE object_id = @UserTableId
+          AND name = 'uz_Imie'
+    ) THEN 1 ELSE 0 END;
+DECLARE @HasLastName BIT = CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM sys.columns
+        WHERE object_id = @UserTableId
+          AND name = 'uz_Nazwisko'
+    ) THEN 1 ELSE 0 END;
+DECLARE @UserFullNameSelect NVARCHAR(MAX) = {_sql_nvarchar_literal(fallback)};
+IF @HasFirstName = 1 AND @HasLastName = 1
+BEGIN
+    SET @UserFullNameSelect = {_sql_nvarchar_literal(both_names)};
+END
+ELSE IF @HasFirstName = 1
+BEGIN
+    SET @UserFullNameSelect = {_sql_nvarchar_literal(first_only)};
+END
+ELSE IF @HasLastName = 1
+BEGIN
+    SET @UserFullNameSelect = {_sql_nvarchar_literal(last_only)};
+END;
+""".strip()
+
+
+def _build_list_all_users_sql() -> str:
+    return f"""
+{_user_full_name_preamble()}
+
+DECLARE @Sql NVARCHAR(MAX) = N'
 SELECT
-    name AS database_name
-FROM sys.databases
-WHERE state_desc = 'ONLINE'
-  AND database_id > 4
-ORDER BY name;
-""".strip(),
-    "list_warehouses": """
+    uz_Id AS user_id,
+    uz_Identyfikator AS user_identifier,
+    ' + @UserFullNameSelect + N'
+FROM pd_Uzytkownik
+WHERE uz_Status = 1
+ORDER BY 3, 2;';
+
+EXEC sp_executesql @Sql;
+""".strip()
+
+
+def _build_list_users_by_access_sql(*, has_access: bool) -> str:
+    exists_clause = "EXISTS" if has_access else "NOT EXISTS"
+    return f"""
+DECLARE @MagId INT = (
+    SELECT TOP (1) mag_Id
+    FROM sl_Magazyn
+    WHERE mag_Symbol = {{{{warehouse_symbol}}}}
+);
+
+{_user_full_name_preamble("u.")}
+
+DECLARE @Sql NVARCHAR(MAX) = N'
 SELECT
-    mag_Id AS warehouse_id,
-    mag_Symbol AS warehouse_symbol,
-    mag_Nazwa AS warehouse_name
-FROM sl_Magazyn
-ORDER BY mag_Symbol;
-""".strip(),
+    u.uz_Id AS user_id,
+    u.uz_Identyfikator AS user_identifier,
+    ' + @UserFullNameSelect + N'
+FROM pd_Uzytkownik u
+WHERE u.uz_Status = 1
+  AND {exists_clause} (
+      SELECT 1
+      FROM sl_MagazynProfil p
+      WHERE p.pf_IdObiektu = @MagId
+        AND p.pf_idUzytkownika = u.uz_Id
+  )
+ORDER BY 3, 2;';
+
+EXEC sp_executesql @Sql, N'@MagId INT', @MagId = @MagId;
+""".strip()
+
+
+LEGACY_DEFAULT_SQL = {
     "list_all_users": """
 SELECT
     uz_Id AS user_id,
@@ -153,6 +243,29 @@ WHERE u.uz_Status = 1
   )
 ORDER BY u.uz_Identyfikator;
 """.strip(),
+}
+
+
+DEFAULT_SQL = {
+    "list_databases": """
+SELECT
+    name AS database_name
+FROM sys.databases
+WHERE state_desc = 'ONLINE'
+  AND database_id > 4
+ORDER BY name;
+""".strip(),
+    "list_warehouses": """
+SELECT
+    mag_Id AS warehouse_id,
+    mag_Symbol AS warehouse_symbol,
+    mag_Nazwa AS warehouse_name
+FROM sl_Magazyn
+ORDER BY mag_Symbol;
+""".strip(),
+    "list_all_users": _build_list_all_users_sql(),
+    "list_users_with_access": _build_list_users_by_access_sql(has_access=False),
+    "list_users_without_access": _build_list_users_by_access_sql(has_access=True),
     "grant_access": """
 DELETE p
 FROM sl_MagazynProfil p
