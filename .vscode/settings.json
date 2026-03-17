@@ -1,0 +1,7 @@
+{
+    "python.testing.pytestArgs": [
+        "Subiekt GT zarządzanie dostępem do magazynów"
+    ],
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestEnabled": true
+}

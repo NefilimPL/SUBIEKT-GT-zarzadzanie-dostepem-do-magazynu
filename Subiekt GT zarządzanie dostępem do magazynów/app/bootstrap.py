@@ -52,6 +52,13 @@ def find_missing_requirements(
     return missing
 
 
+def has_module(module_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        return False
+
+
 class DependencyBootstrapper:
     def __init__(self, requirements_path: Path, script_path: Path):
         self.requirements_path = requirements_path
@@ -161,7 +168,7 @@ class DependencyBootstrapper:
         print(f"{title}\n{message}", file=sys.stderr)
 
     def _can_use_pyside6_question(self) -> bool:
-        return importlib.util.find_spec("PySide6.QtWidgets") is not None
+        return has_module("PySide6")
 
     def _can_use_pyside6_message(self) -> bool:
         return self._can_use_pyside6_question()

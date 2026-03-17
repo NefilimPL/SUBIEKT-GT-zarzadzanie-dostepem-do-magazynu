@@ -3,9 +3,11 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from app.bootstrap import (
     find_missing_requirements,
+    has_module,
     load_requirement_names,
     module_name_for_requirement,
     parse_requirement_name,
@@ -44,6 +46,10 @@ class BootstrapTests(unittest.TestCase):
         )
 
         self.assertEqual(missing, ["pyodbc"])
+
+    def test_has_module_returns_false_when_find_spec_raises(self) -> None:
+        with patch("app.bootstrap.importlib.util.find_spec", side_effect=ModuleNotFoundError):
+            self.assertFalse(has_module("PySide6"))
 
 
 if __name__ == "__main__":
