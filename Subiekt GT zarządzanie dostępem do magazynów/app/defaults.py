@@ -9,6 +9,11 @@ CONFIG_DIR = BASE_DIR / "config"
 CONFIG_PATH = CONFIG_DIR / "app_config.json"
 EXAMPLE_CONFIG_PATH = CONFIG_DIR / "app_config.example.json"
 LOG_DIR = BASE_DIR / "logs"
+EXAMPLE_SERVER = r".\SQLEXPRESS"
+EXAMPLE_DATABASE = "DEMO_DB"
+EXAMPLE_PROFILE_NAME = "Przykladowy profil SQL"
+EXAMPLE_PROFILE_NAME_DISPLAY = "Przykładowy profil SQL"
+SERVER_PLACEHOLDER_TEXT = r"np. localhost lub .\SQLEXPRESS"
 
 AUTH_MODE_WINDOWS = "windows"
 AUTH_MODE_SQL_SERVER = "sql_server"
@@ -20,8 +25,8 @@ AUTHENTICATION_OPTIONS = OrderedDict(
 )
 
 DEFAULT_TEST_VALUES = {
-    "warehouse_symbol": "KOS",
-    "user_id": 79,
+    "warehouse_symbol": "MAG_TEST",
+    "user_id": 1001,
 }
 
 QUERY_DEFINITIONS = OrderedDict(

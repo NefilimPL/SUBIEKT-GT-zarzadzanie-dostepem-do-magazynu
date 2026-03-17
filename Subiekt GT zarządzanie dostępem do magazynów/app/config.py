@@ -11,13 +11,17 @@ from app.defaults import (
     AUTHENTICATION_OPTIONS,
     CONFIG_PATH,
     DEFAULT_SQL,
+    EXAMPLE_DATABASE,
     EXAMPLE_CONFIG_PATH,
+    EXAMPLE_PROFILE_NAME,
+    EXAMPLE_PROFILE_NAME_DISPLAY,
+    EXAMPLE_SERVER,
 )
 
 EXAMPLE_PROFILE_NAMES = frozenset(
     {
-        "Przykladowy serwer WIP".casefold(),
-        "Przykładowy serwer WIP".casefold(),
+        EXAMPLE_PROFILE_NAME.casefold(),
+        EXAMPLE_PROFILE_NAME_DISPLAY.casefold(),
     }
 )
 
@@ -47,9 +51,9 @@ class SqlTemplates:
 class DatabaseProfile:
     id: str
     name: str
-    server: str = r".\SQLEXPRESS"
+    server: str = EXAMPLE_SERVER
     port: str = ""
-    database: str = "WIP"
+    database: str = EXAMPLE_DATABASE
     authentication_mode: str = AUTH_MODE_WINDOWS
     username: str = ""
     password: str = ""
@@ -61,7 +65,7 @@ class DatabaseProfile:
     visible_databases: list[str] = field(default_factory=list)
 
     @classmethod
-    def create_default(cls, name: str = "Przykladowy serwer WIP") -> "DatabaseProfile":
+    def create_default(cls, name: str = EXAMPLE_PROFILE_NAME) -> "DatabaseProfile":
         return cls(id=str(uuid4()), name=name)
 
     @classmethod
@@ -87,8 +91,8 @@ class DatabaseProfile:
         )
         payload.setdefault("id", str(uuid4()))
         payload.setdefault("name", "Nowy profil")
-        payload.setdefault("server", r".\SQLEXPRESS")
-        payload.setdefault("database", "WIP")
+        payload.setdefault("server", EXAMPLE_SERVER)
+        payload.setdefault("database", EXAMPLE_DATABASE)
         payload.setdefault("driver", "ODBC Driver 17 for SQL Server")
         payload.setdefault("timeout_seconds", 5)
         payload.setdefault("extra_connection_string", "TrustServerCertificate=yes;")
@@ -162,9 +166,9 @@ class DatabaseProfile:
     def is_example_profile(self) -> bool:
         return (
             self.name.strip().casefold() in EXAMPLE_PROFILE_NAMES
-            and self.server.strip().casefold() == r".\SQLEXPRESS".casefold()
+            and self.server.strip().casefold() == EXAMPLE_SERVER.casefold()
             and not self.port.strip()
-            and self.database.strip().casefold() == "wip"
+            and self.database.strip().casefold() == EXAMPLE_DATABASE.casefold()
             and self.authentication_mode == AUTH_MODE_WINDOWS
             and not self.username.strip()
             and not self.password
