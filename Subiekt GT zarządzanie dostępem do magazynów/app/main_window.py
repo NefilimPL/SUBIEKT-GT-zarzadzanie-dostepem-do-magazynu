@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.config import ConfigStore, DatabaseProfile
-from app.config_dialog import ConfigDialog
+from app.config_dialog import ConfigDialog, ConnectToServerDialog
 from app.database import DatabaseClient
 from app.defaults import APP_NAME
 
@@ -103,6 +103,7 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(APP_NAME)
         self.resize(1540, 960)
+        self.setMinimumSize(1180, 780)
 
         self._build_ui()
         self._apply_styles()
@@ -156,6 +157,8 @@ class MainWindow(QMainWindow):
 
         self.refresh_button = QPushButton("Odśwież", self)
         self.refresh_button.clicked.connect(self.refresh_all)
+        self.connect_button = QPushButton("Połącz z serwerem", self)
+        self.connect_button.clicked.connect(self._open_connect_dialog)
         self.config_button = QPushButton("Konfiguracja SQL", self)
         self.config_button.clicked.connect(self._open_config_dialog)
 
@@ -166,6 +169,7 @@ class MainWindow(QMainWindow):
         toolbar_layout.addWidget(QLabel("Magazyn", self))
         toolbar_layout.addWidget(self.warehouse_combo, 1)
         toolbar_layout.addWidget(self.refresh_button)
+        toolbar_layout.addWidget(self.connect_button)
         toolbar_layout.addWidget(self.config_button)
         root_layout.addWidget(toolbar)
 
@@ -206,9 +210,12 @@ class MainWindow(QMainWindow):
             "Odbierz dostęp",
             lambda: self._move_selected_user("without_access"),
         )
+        left_group.setMinimumWidth(420)
+        right_group.setMinimumWidth(420)
         lists_layout.addWidget(left_group, 1)
         lists_layout.addWidget(right_group, 1)
         content_splitter.addWidget(lists_container)
+        content_splitter.setChildrenCollapsible(False)
 
         all_users_group = QGroupBox("Wszyscy użytkownicy w wybranej bazie", self)
         all_users_layout = QVBoxLayout(all_users_group)
@@ -233,6 +240,7 @@ class MainWindow(QMainWindow):
         frame = QFrame(self)
         frame.setObjectName("metricCard")
         frame.setMinimumHeight(104)
+        frame.setMinimumWidth(220)
         frame_layout = QVBoxLayout(frame)
         frame_layout.setContentsMargins(16, 14, 16, 14)
         frame_layout.setSpacing(6)
@@ -270,7 +278,8 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(
             """
             QWidget {
-                color: #21313a;
+                color: #1f2f37;
+                background: transparent;
                 font-family: "Segoe UI";
                 font-size: 10pt;
             }
@@ -308,20 +317,22 @@ class MainWindow(QMainWindow):
             }
             QGroupBox::title {
                 subcontrol-origin: margin;
+                subcontrol-position: top left;
+                top: -2px;
                 left: 16px;
                 padding: 0 6px;
                 color: #1d3340;
-                background: rgba(255, 250, 245, 0.98);
+                background: transparent;
             }
             QLabel {
-                color: #21313a;
+                color: #1f2f37;
             }
             #groupDescription {
-                color: #51646d;
+                color: #455963;
             }
             #metricTitle {
-                color: #6d5642;
-                font-size: 9pt;
+                color: #594635;
+                font-size: 10pt;
                 font-weight: 700;
             }
             #metricValue {
@@ -334,8 +345,8 @@ class MainWindow(QMainWindow):
                 color: #fffaf3;
                 border: 0;
                 border-radius: 12px;
-                padding: 10px 16px;
-                min-height: 18px;
+                padding: 8px 16px;
+                min-height: 22px;
                 font-weight: 600;
             }
             QPushButton:hover {
@@ -344,14 +355,32 @@ class MainWindow(QMainWindow):
             QPushButton:pressed {
                 background: #162933;
             }
-            QComboBox, QListWidget, QTableWidget, QLineEdit, QPlainTextEdit, QSpinBox {
+            QPushButton:disabled {
+                background: #7c8f99;
+                color: #edf2f4;
+            }
+            QComboBox, QLineEdit, QSpinBox {
                 background: #fffdfa;
                 color: #1f2f37;
                 border: 1px solid #cfbca8;
                 border-radius: 12px;
-                padding: 8px;
+                padding: 5px 10px;
+                min-height: 24px;
+            }
+            QListWidget, QTableWidget, QPlainTextEdit {
+                background: #fffdfa;
+                color: #1f2f37;
+                border: 1px solid #cfbca8;
+                border-radius: 12px;
+                padding: 6px;
                 selection-background-color: #a65f2b;
                 selection-color: #fffaf3;
+            }
+            QComboBox QLineEdit {
+                border: 0;
+                padding: 0;
+                min-height: 0;
+                background: transparent;
             }
             QComboBox::drop-down {
                 border: 0;
@@ -362,6 +391,10 @@ class MainWindow(QMainWindow):
             QTableWidget::item:selected {
                 background: #a65f2b;
                 color: #fffaf3;
+            }
+            QListWidget::item {
+                padding: 6px 8px;
+                border-radius: 8px;
             }
             QTableWidget {
                 gridline-color: #e4d4c3;
@@ -429,32 +462,66 @@ class MainWindow(QMainWindow):
         warehouse_symbol = self.warehouse_combo.currentData()
         return warehouse_symbol or self.warehouse_combo.currentText().strip()
 
-    def _auto_activate_selected_profile(self) -> None:
-        profile = self._current_profile()
+    def _profile_validation_message(self, profile: DatabaseProfile | None) -> str | None:
         if profile is None:
-            self._clear_screen()
-            return
+            return None
         if profile.is_example_profile:
-            self._clear_screen()
-            self._set_status(
+            return (
                 "Wybrany jest przykładowy profil SQL. "
                 "Otwórz 'Konfiguracja SQL' i wpisz rzeczywisty serwer oraz bazę danych."
             )
-            return
         if not profile.server.strip() or not profile.database.strip():
-            self._clear_screen()
-            self._set_status(
+            return (
                 "Profil połączenia jest niekompletny. "
                 "Uzupełnij serwer i bazę danych w 'Konfiguracja SQL'."
             )
+        return None
+
+    def _set_runtime_controls_enabled(self, enabled: bool) -> None:
+        self.refresh_button.setEnabled(enabled)
+        self.database_combo.setEnabled(enabled)
+        self.warehouse_combo.setEnabled(enabled)
+
+    def _merge_connected_profile(
+        self,
+        candidate: DatabaseProfile,
+    ) -> tuple[DatabaseProfile, bool]:
+        existing = self.config.find_profile_by_connection(candidate)
+        if existing is not None:
+            self.config.selected_profile_id = existing.id
+            return existing, False
+        self.config.profiles.append(candidate)
+        self.config.selected_profile_id = candidate.id
+        return candidate, True
+
+    def _auto_activate_selected_profile(self) -> None:
+        profile = self._current_profile()
+        if profile is None:
+            self._set_runtime_controls_enabled(False)
+            self._clear_screen()
             return
+        message = self._profile_validation_message(profile)
+        if message:
+            self._set_runtime_controls_enabled(False)
+            self._clear_screen()
+            self._set_status(message)
+            return
+        self._set_runtime_controls_enabled(True)
         self.refresh_all()
 
     def refresh_all(self, *_args) -> None:
         profile = self._current_profile()
         if profile is None:
+            self._set_runtime_controls_enabled(False)
             self._clear_screen()
             return
+        message = self._profile_validation_message(profile)
+        if message:
+            self._set_runtime_controls_enabled(False)
+            self._clear_screen()
+            self._set_status(message)
+            return
+        self._set_runtime_controls_enabled(True)
 
         try:
             with self._busy():
@@ -473,18 +540,9 @@ class MainWindow(QMainWindow):
         databases: list[dict],
     ) -> None:
         current_database = profile.database.strip()
-        names: list[str] = []
-        seen: set[str] = set()
-
-        for database in databases:
-            name = str(database.get("name", "")).strip()
-            if not name or name.lower() in seen:
-                continue
-            seen.add(name.lower())
-            names.append(name)
-
-        if current_database and current_database.lower() not in seen:
-            names.append(current_database)
+        names = profile.filter_available_databases(
+            [str(database.get("name", "")).strip() for database in databases]
+        )
 
         self.database_combo.blockSignals(True)
         self.database_combo.clear()
@@ -505,6 +563,12 @@ class MainWindow(QMainWindow):
         database_name = self._current_database_name()
         if profile is None or not database_name:
             self._clear_database_data()
+            return
+        message = self._profile_validation_message(profile)
+        if message:
+            self._set_runtime_controls_enabled(False)
+            self._clear_database_data()
+            self._set_status(message)
             return
 
         profile.database = database_name
@@ -563,7 +627,16 @@ class MainWindow(QMainWindow):
     def _refresh_access_lists(self) -> None:
         profile = self._current_profile()
         warehouse_symbol = self._current_warehouse_symbol()
-        if profile is None or not warehouse_symbol:
+        if profile is None:
+            self._clear_access_lists()
+            return
+        message = self._profile_validation_message(profile)
+        if message:
+            self._set_runtime_controls_enabled(False)
+            self._clear_access_lists()
+            self._set_status(message)
+            return
+        if not warehouse_symbol:
             self._clear_access_lists()
             return
 
@@ -667,11 +740,34 @@ class MainWindow(QMainWindow):
     def _on_warehouse_selected(self, *_args) -> None:
         self._refresh_access_lists()
 
-    def _open_config_dialog(self, *_args) -> None:
-        dialog = ConfigDialog(self.store, self.config, self.db_client, self.logger, self)
+    def _open_config_dialog(self, *_args, select_profile_id: str | None = None) -> None:
+        dialog = ConfigDialog(
+            self.store,
+            self.config,
+            self.db_client,
+            self.logger,
+            select_profile_id=select_profile_id,
+            parent=self,
+        )
         dialog.exec()
         self.config = self.store.load()
         self._load_profiles()
+
+    def _open_connect_dialog(self, *_args) -> None:
+        dialog = ConnectToServerDialog(self.db_client, self.logger, self)
+        if dialog.exec() != dialog.Accepted or dialog.connected_profile is None:
+            return
+
+        profile, created = self._merge_connected_profile(dialog.connected_profile)
+        self.store.save(self.config)
+        self.config = self.store.load()
+        message = dialog.connection_result or "Połączenie z serwerem zostało zweryfikowane."
+        if created:
+            summary = "Utworzono nowy profil. Dokończ konfigurację bazy danych i zapytań SQL."
+        else:
+            summary = "To połączenie ma już profil. Otwieram jego konfigurację."
+        QMessageBox.information(self, "Połączenie z serwerem", f"{message}\n\n{summary}")
+        self._open_config_dialog(select_profile_id=profile.id)
 
     def _clear_access_lists(self) -> None:
         self.users_without_access_list.clear()

@@ -58,15 +58,28 @@ class DatabaseProfile:
     extra_connection_string: str = "TrustServerCertificate=yes;"
     sql: SqlTemplates = field(default_factory=SqlTemplates)
     last_warehouse_symbol: str = ""
+    visible_databases: list[str] = field(default_factory=list)
 
     @classmethod
     def create_default(cls, name: str = "Przykladowy serwer WIP") -> "DatabaseProfile":
         return cls(id=str(uuid4()), name=name)
 
     @classmethod
+    def create_blank(cls, name: str = "Nowy profil") -> "DatabaseProfile":
+        return cls(
+            id=str(uuid4()),
+            name=name,
+            server="",
+            database="",
+        )
+
+    @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "DatabaseProfile":
         payload = dict(data)
         payload["sql"] = SqlTemplates.from_dict(payload.get("sql"))
+        payload["visible_databases"] = cls.normalize_database_names(
+            payload.get("visible_databases")
+        )
         legacy_windows_auth = payload.pop("use_windows_auth", None)
         payload["authentication_mode"] = cls.normalize_authentication_mode(
             payload.get("authentication_mode"),
@@ -94,6 +107,56 @@ class DatabaseProfile:
     @property
     def uses_windows_auth(self) -> bool:
         return self.authentication_mode == AUTH_MODE_WINDOWS
+
+    @staticmethod
+    def normalize_database_names(values: Any) -> list[str]:
+        if isinstance(values, str):
+            candidates = [values]
+        elif isinstance(values, (list, tuple, set)):
+            candidates = list(values)
+        else:
+            candidates = []
+
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for value in candidates:
+            normalized = str(value).strip()
+            if not normalized or normalized.casefold() in seen:
+                continue
+            seen.add(normalized.casefold())
+            ordered.append(normalized)
+        return ordered
+
+    @property
+    def normalized_visible_databases(self) -> list[str]:
+        return self.normalize_database_names(self.visible_databases)
+
+    def filter_available_databases(self, database_names: list[str]) -> list[str]:
+        ordered_names = self.normalize_database_names(database_names)
+        visible_names = self.normalized_visible_databases
+        if not visible_names:
+            return ordered_names
+
+        visible_set = {name.casefold() for name in visible_names}
+        filtered_names = [
+            name for name in ordered_names if name.casefold() in visible_set
+        ]
+
+        current_database = self.database.strip()
+        filtered_set = {name.casefold() for name in filtered_names}
+        if current_database and current_database.casefold() not in filtered_set:
+            filtered_names.append(current_database)
+        return filtered_names
+
+    @property
+    def connection_identity(self) -> tuple[str, str, str, str, str]:
+        return (
+            self.server.strip().casefold(),
+            self.port.strip(),
+            self.authentication_mode,
+            "" if self.uses_windows_auth else self.username.strip().casefold(),
+            self.driver.strip().casefold(),
+        )
 
     @property
     def is_example_profile(self) -> bool:
@@ -150,6 +213,15 @@ class AppConfig:
     def find_profile(self, profile_id: str) -> DatabaseProfile | None:
         for profile in self.profiles:
             if profile.id == profile_id:
+                return profile
+        return None
+
+    def find_profile_by_connection(self, candidate: DatabaseProfile) -> DatabaseProfile | None:
+        candidate_identity = candidate.connection_identity
+        if not candidate_identity[0]:
+            return None
+        for profile in self.profiles:
+            if profile.connection_identity == candidate_identity:
                 return profile
         return None
 

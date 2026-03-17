@@ -147,6 +147,11 @@ class DatabaseClient:
         database_name: str | None = None,
     ):
         self._ensure_driver()
+        if profile.is_example_profile:
+            raise DatabaseClientError(
+                "Wybrany jest przykładowy profil połączenia. "
+                "Otwórz 'Konfiguracja SQL' i wpisz rzeczywistą nazwę serwera oraz bazy danych."
+            )
         if not profile.server.strip():
             raise DatabaseClientError("Uzupełnij nazwę serwera SQL w konfiguracji profilu.")
         try:
