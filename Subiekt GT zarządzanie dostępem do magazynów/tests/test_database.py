@@ -13,8 +13,8 @@ class SqlTemplateTests(unittest.TestCase):
         sql, params = render_sql_template(
             "SELECT * FROM demo WHERE symbol = {{warehouse_symbol}} AND user_id = {{user_id}}",
             {
-                "warehouse_symbol": "KOS",
-                "user_id": 79,
+                "warehouse_symbol": "MAG_TEST",
+                "user_id": 1001,
             },
         )
 
@@ -22,7 +22,7 @@ class SqlTemplateTests(unittest.TestCase):
             sql,
             "SELECT * FROM demo WHERE symbol = ? AND user_id = ?",
         )
-        self.assertEqual(params, ["KOS", 79])
+        self.assertEqual(params, ["MAG_TEST", 1001])
 
     def test_render_sql_template_raises_for_missing_values(self) -> None:
         with self.assertRaises(DatabaseClientError):
@@ -33,7 +33,7 @@ class SqlTemplateTests(unittest.TestCase):
 
     def test_connection_string_uses_trusted_connection_for_windows_auth(self) -> None:
         profile = DatabaseProfile.create_default()
-        profile.database = "WIP"
+        profile.database = "DEMO_DB"
         profile.authentication_mode = "windows"
         client = DatabaseClient(configure_logging())
 
@@ -44,16 +44,16 @@ class SqlTemplateTests(unittest.TestCase):
 
     def test_connection_string_uses_uid_and_pwd_for_sql_auth(self) -> None:
         profile = DatabaseProfile.create_default()
-        profile.database = "WIP"
+        profile.database = "DEMO_DB"
         profile.authentication_mode = "sql_server"
-        profile.username = "sa"
-        profile.password = "secret"
+        profile.username = "test_user"
+        profile.password = "test_password"
         client = DatabaseClient(configure_logging())
 
         connection_string = client._connection_string(profile)
 
-        self.assertIn("UID=sa", connection_string)
-        self.assertIn("PWD=secret", connection_string)
+        self.assertIn("UID=test_user", connection_string)
+        self.assertIn("PWD=test_password", connection_string)
 
     @patch("app.database.pyodbc")
     def test_connect_raises_example_profile_message_for_default_profile(self, pyodbc_module) -> None:
@@ -71,8 +71,8 @@ class SqlTemplateTests(unittest.TestCase):
     @patch("app.database.pyodbc")
     def test_connect_raises_friendly_server_message_for_custom_profile(self, pyodbc_module) -> None:
         profile = DatabaseProfile.create_default()
-        profile.name = "Produkcyjny WIP"
-        profile.server = "virtiv005\\INSERTGT"
+        profile.name = "Profil testowy"
+        profile.server = "sql-demo\\INSTANCJA"
         client = DatabaseClient(configure_logging())
         pyodbc_module.connect.side_effect = Exception(
             "Error Locating Server/Instance Specified; Server is not found or not accessible."
@@ -81,7 +81,7 @@ class SqlTemplateTests(unittest.TestCase):
         with self.assertRaises(DatabaseClientError) as context:
             client._connect(profile)
 
-        self.assertIn("virtiv005\\INSERTGT", str(context.exception))
+        self.assertIn("sql-demo\\INSTANCJA", str(context.exception))
         self.assertIn("Nie można połączyć się z serwerem SQL", str(context.exception))
 
 

@@ -3,10 +3,10 @@
   "profiles": [
     {
       "id": "example-profile-id",
-      "name": "Przykładowy serwer WIP",
+      "name": "Przykładowy profil SQL",
       "server": ".\\SQLEXPRESS",
       "port": "",
-      "database": "WIP",
+      "database": "DEMO_DB",
       "authentication_mode": "windows",
       "username": "",
       "password": "",

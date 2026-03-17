@@ -28,7 +28,7 @@ class ConfigStoreTests(unittest.TestCase):
                 "id": "legacy",
                 "name": "Legacy",
                 "server": ".\\SQLEXPRESS",
-                "database": "WIP",
+                "database": "DEMO_DB",
                 "use_windows_auth": False,
                 "sql": {},
             }
@@ -44,7 +44,7 @@ class ConfigStoreTests(unittest.TestCase):
 
     def test_profile_with_custom_server_is_not_marked_as_example(self) -> None:
         profile = DatabaseProfile.create_default()
-        profile.server = "virtiv005"
+        profile.server = "sql-host-test"
 
         self.assertFalse(profile.is_example_profile)
 
@@ -57,11 +57,11 @@ class ConfigStoreTests(unittest.TestCase):
 
     def test_find_profile_by_connection_matches_existing_profile(self) -> None:
         existing = DatabaseProfile.create_blank("Produkcyjny")
-        existing.server = "VIRTVIV005"
+        existing.server = "SQLHOST01"
         config = AppConfig(selected_profile_id=existing.id, profiles=[existing])
 
         candidate = DatabaseProfile.create_blank("Inna nazwa")
-        candidate.server = "virtviv005"
+        candidate.server = "sqlhost01"
 
         matched = config.find_profile_by_connection(candidate)
 
@@ -72,29 +72,29 @@ class ConfigStoreTests(unittest.TestCase):
             {
                 "id": "profile",
                 "name": "Produkcyjny",
-                "server": "VIRTVIV005",
-                "database": "WIP",
-                "visible_databases": [" WIP ", "demo", "Demo", "", "  "],
+                "server": "SQLHOST01",
+                "database": "DEMO_DB",
+                "visible_databases": [" DEMO_DB ", "archiwum", "Archiwum", "", "  "],
                 "sql": {},
             }
         )
 
-        self.assertEqual(profile.visible_databases, ["WIP", "demo"])
+        self.assertEqual(profile.visible_databases, ["DEMO_DB", "archiwum"])
 
     def test_filter_available_databases_returns_all_when_no_filter_is_set(self) -> None:
         profile = DatabaseProfile.create_blank("Produkcyjny")
-        names = profile.filter_available_databases(["WIP", "demo", "Demo", ""])
+        names = profile.filter_available_databases(["DEMO_DB", "archiwum", "Archiwum", ""])
 
-        self.assertEqual(names, ["WIP", "demo"])
+        self.assertEqual(names, ["DEMO_DB", "archiwum"])
 
     def test_filter_available_databases_uses_selected_visible_databases(self) -> None:
         profile = DatabaseProfile.create_blank("Produkcyjny")
-        profile.database = "WIP"
-        profile.visible_databases = ["DEMO"]
+        profile.database = "DEMO_DB"
+        profile.visible_databases = ["ARCHIWUM"]
 
-        names = profile.filter_available_databases(["WIP", "DEMO", "TEST"])
+        names = profile.filter_available_databases(["DEMO_DB", "ARCHIWUM", "TEST_DB"])
 
-        self.assertEqual(names, ["DEMO", "WIP"])
+        self.assertEqual(names, ["ARCHIWUM", "DEMO_DB"])
 
 
 if __name__ == "__main__":

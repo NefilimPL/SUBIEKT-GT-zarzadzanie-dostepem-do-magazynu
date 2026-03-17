@@ -22,10 +22,10 @@ class ServerDiscoveryTests(unittest.TestCase):
         self.assertEqual(instances, ["MSSQLSERVER", "SQLEXPRESS"])
 
     def test_build_server_candidates_includes_named_instance_aliases(self) -> None:
-        candidates = build_server_candidates("VIRTVIV005", ["MSSQLSERVER", "SQLEXPRESS"])
+        candidates = build_server_candidates("SQLHOST01", ["MSSQLSERVER", "SQLEXPRESS"])
 
-        self.assertIn("VIRTVIV005", candidates)
-        self.assertIn("VIRTVIV005\\SQLEXPRESS", candidates)
+        self.assertIn("SQLHOST01", candidates)
+        self.assertIn("SQLHOST01\\SQLEXPRESS", candidates)
         self.assertIn(".\\SQLEXPRESS", candidates)
 
     def test_discover_sql_server_candidates_uses_registry_instances(self) -> None:
@@ -35,17 +35,17 @@ class ServerDiscoveryTests(unittest.TestCase):
             return (
                 "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\Instance Names\\SQL\n"
                 "    MSSQLSERVER    REG_SZ    MSSQL16.MSSQLSERVER\n"
-                "    INSERTGT       REG_SZ    MSSQL16.INSERTGT\n"
+                "    TESTAPP       REG_SZ    MSSQL16.TESTAPP\n"
             )
 
         candidates = discover_sql_server_candidates(
-            env={"COMPUTERNAME": "VIRTVIV005"},
+            env={"COMPUTERNAME": "SQLHOST01"},
             command_runner=fake_runner,
         )
 
-        self.assertIn("VIRTVIV005", candidates)
-        self.assertIn("VIRTVIV005\\INSERTGT", candidates)
-        self.assertIn("localhost\\INSERTGT", candidates)
+        self.assertIn("SQLHOST01", candidates)
+        self.assertIn("SQLHOST01\\TESTAPP", candidates)
+        self.assertIn("localhost\\TESTAPP", candidates)
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ from app.defaults import (
     DEFAULT_TEST_VALUES,
     PLACEHOLDER_HELP,
     QUERY_DEFINITIONS,
+    SERVER_PLACEHOLDER_TEXT,
 )
 from app.server_discovery import discover_sql_server_candidates
 
@@ -211,9 +212,7 @@ class ConnectToServerDialog(QDialog):
         self.server_name_combo.setEditable(True)
         self.server_name_combo.setInsertPolicy(QComboBox.NoInsert)
         if self.server_name_combo.lineEdit() is not None:
-            self.server_name_combo.lineEdit().setPlaceholderText(
-                r"np. VIRTVIV005 lub VIRTVIV005\SQLEXPRESS"
-            )
+            self.server_name_combo.lineEdit().setPlaceholderText(SERVER_PLACEHOLDER_TEXT)
         detect_button = QPushButton("Wykryj dostępne połączenia", self)
         detect_button.clicked.connect(self._reload_server_candidates)
         server_row = QWidget(self)
@@ -414,7 +413,7 @@ class ConfigDialog(QDialog):
         self.server_type_combo.setEnabled(False)
 
         self.server_edit = QLineEdit(self)
-        self.server_edit.setPlaceholderText(r"np. VIRTVIV005 lub VIRTVIV005\SQLEXPRESS")
+        self.server_edit.setPlaceholderText(SERVER_PLACEHOLDER_TEXT)
 
         self.port_edit = QLineEdit(self)
         self.port_edit.setPlaceholderText("opcjonalnie")

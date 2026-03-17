@@ -123,10 +123,10 @@ Charakterystyka:
 
 Na Windows aplikacja potrafi wykryć lokalne instancje SQL Server przez odczyt nazw instancji z rejestru systemowego i podpowiedzieć takie warianty jak:
 
-- `VIRTVIV005`
-- `VIRTVIV005\\SQLEXPRESS`
+- `localhost`
 - `localhost\\SQLEXPRESS`
 - `.\\SQLEXPRESS`
+- `NAZWA-KOMPUTERA\\SQLEXPRESS`
 
 Jeżeli nic nie zostanie znalezione, nazwę serwera można wpisać ręcznie.
 
@@ -137,9 +137,9 @@ Obsługiwane są typowe warianty:
 | Scenariusz | Pole `serwer` | Pole `port` |
 | --- | --- | --- |
 | Lokalna instancja SQL Express | `.\\SQLEXPRESS` | puste |
-| Zdalny serwer z nazwą instancji | `VIRTVIV005\\INSERTGT` | puste |
-| Zdalny serwer po TCP | `10.10.0.15` | `1433` |
-| Serwer DNS po TCP | `sql-firma.local` | `1433` |
+| Zdalny serwer z nazwą instancji | `sql-demo\\INSTANCJA` | puste |
+| Zdalny serwer po TCP | `192.0.2.10` | `1433` |
+| Serwer DNS po TCP | `sql-demo.local` | `1433` |
 
 Jeżeli `port` jest ustawiony, aplikacja składa adres serwera w formacie `SERWER,PORT`.
 
