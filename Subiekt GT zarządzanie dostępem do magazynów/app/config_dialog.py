@@ -85,6 +85,14 @@ QLineEdit, QComboBox, QSpinBox {
     padding: 5px 10px;
     min-height: 24px;
 }
+QLineEdit:read-only {
+    color: #324750;
+    background: #f4ecdf;
+}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QPlainTextEdit:disabled {
+    color: #5a6c74;
+    background: #f1e6d8;
+}
 QComboBox QLineEdit {
     border: 0;
     padding: 0;
@@ -119,6 +127,14 @@ QComboBox QAbstractItemView {
     selection-color: #fffaf3;
     border: 1px solid #cfbca8;
 }
+QComboBox QAbstractItemView::item {
+    min-height: 24px;
+    padding: 6px 8px;
+}
+QComboBox QAbstractItemView::item:selected {
+    background: #a65f2b;
+    color: #fffaf3;
+}
 QScrollArea {
     border: 0;
     background: transparent;
@@ -149,6 +165,19 @@ QPushButton:pressed {
 QPushButton:disabled {
     background: #7c8f99;
     color: #edf2f4;
+}
+QMessageBox {
+    background: #efe6da;
+}
+QMessageBox QLabel {
+    color: #1f2f37;
+    min-width: 340px;
+}
+QToolTip {
+    background: #1d3340;
+    color: #fffaf3;
+    border: 1px solid #cfbca8;
+    padding: 6px 8px;
 }
 """
 
@@ -664,6 +693,13 @@ class ConfigDialog(QDialog):
         self.query_editor.clear()
         self.query_description_label.clear()
 
+    def _profile_list_item(self, profile_id: str) -> QListWidgetItem | None:
+        for row in range(self.profile_list.count()):
+            item = self.profile_list.item(row)
+            if item.data(Qt.UserRole) == profile_id:
+                return item
+        return None
+
     def _persist_form(self) -> None:
         profile = self.config.find_profile(self.current_profile_id)
         if profile is None:
@@ -684,9 +720,9 @@ class ConfigDialog(QDialog):
         profile.extra_connection_string = self.extra_params_edit.text().strip()
         setattr(profile.sql, self.current_query_key, self.query_editor.toPlainText().strip())
 
-        current_item = self.profile_list.currentItem()
-        if current_item is not None:
-            current_item.setText(profile.name)
+        item = self._profile_list_item(profile.id)
+        if item is not None:
+            item.setText(profile.name)
 
     def _load_query_text(self, profile: DatabaseProfile, query_key: str) -> None:
         self.current_query_key = query_key

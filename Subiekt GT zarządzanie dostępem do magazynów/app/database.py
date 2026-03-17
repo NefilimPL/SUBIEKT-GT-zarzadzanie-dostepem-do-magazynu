@@ -343,13 +343,31 @@ class DatabaseClient:
             user_id = _first_present(row, ("user_id", "uz_Id", "id"))
             identifier = _first_present(
                 row,
-                ("user_identifier", "uz_Identyfikator", "identifier", "name"),
+                ("user_identifier", "uz_Identyfikator", "identifier"),
             )
+            full_name = _first_present(
+                row,
+                (
+                    "user_full_name",
+                    "full_name",
+                    "display_name",
+                    "user_name",
+                    "name",
+                ),
+            )
+            full_name_text = str(full_name).strip()
+            identifier_text = str(identifier).strip()
+            display_name = full_name_text or identifier_text or str(user_id)
+            if identifier_text and display_name.casefold() != identifier_text.casefold():
+                display = f"{display_name} ({identifier_text}, ID: {user_id})"
+            else:
+                display = f"{display_name} (ID: {user_id})"
             normalized.append(
                 {
                     "id": user_id,
-                    "identifier": str(identifier),
-                    "display": f"{identifier} (ID: {user_id})",
+                    "identifier": identifier_text,
+                    "full_name": display_name,
+                    "display": display,
                 }
             )
         return normalized

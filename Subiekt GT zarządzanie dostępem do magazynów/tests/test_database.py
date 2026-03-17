@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from app.config import DatabaseProfile
 from app.database import DatabaseClient, DatabaseClientError, render_sql_template
+from app.defaults import DEFAULT_SQL
 from app.logging_setup import configure_logging
 
 
@@ -30,6 +31,15 @@ class SqlTemplateTests(unittest.TestCase):
                 "SELECT * FROM demo WHERE symbol = {{warehouse_symbol}}",
                 {},
             )
+
+    def test_default_access_query_keeps_warehouse_placeholder(self) -> None:
+        sql, params = render_sql_template(
+            DEFAULT_SQL["list_users_with_access"],
+            {"warehouse_symbol": "MAG_TEST"},
+        )
+
+        self.assertIn("WHERE mag_Symbol = ?", sql)
+        self.assertEqual(params, ["MAG_TEST"])
 
     def test_connection_string_uses_trusted_connection_for_windows_auth(self) -> None:
         profile = DatabaseProfile.create_default()
@@ -83,6 +93,23 @@ class SqlTemplateTests(unittest.TestCase):
 
         self.assertIn("sql-demo\\INSTANCJA", str(context.exception))
         self.assertIn("Nie można połączyć się z serwerem SQL", str(context.exception))
+
+    def test_normalize_users_prefers_full_name_when_available(self) -> None:
+        client = DatabaseClient(configure_logging())
+
+        normalized = client._normalize_users(
+            [
+                {
+                    "user_id": 41,
+                    "user_identifier": "ASI",
+                    "user_full_name": "Anna Sidor",
+                }
+            ]
+        )
+
+        self.assertEqual(normalized[0]["identifier"], "ASI")
+        self.assertEqual(normalized[0]["full_name"], "Anna Sidor")
+        self.assertEqual(normalized[0]["display"], "Anna Sidor (ASI, ID: 41)")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from app.config import AppConfig, ConfigStore, DatabaseProfile
+from app.defaults import DEFAULT_SQL, LEGACY_DEFAULT_SQL
 
 
 class ConfigStoreTests(unittest.TestCase):
@@ -95,6 +96,27 @@ class ConfigStoreTests(unittest.TestCase):
         names = profile.filter_available_databases(["DEMO_DB", "ARCHIWUM", "TEST_DB"])
 
         self.assertEqual(names, ["ARCHIWUM", "DEMO_DB"])
+
+    def test_legacy_default_user_queries_are_migrated_to_current_defaults(self) -> None:
+        profile = DatabaseProfile.from_dict(
+            {
+                "id": "profile",
+                "name": "Produkcyjny",
+                "server": "SQLHOST01",
+                "database": "DEMO_DB",
+                "sql": LEGACY_DEFAULT_SQL,
+            }
+        )
+
+        self.assertEqual(profile.sql.list_all_users, DEFAULT_SQL["list_all_users"])
+        self.assertEqual(
+            profile.sql.list_users_with_access,
+            DEFAULT_SQL["list_users_with_access"],
+        )
+        self.assertEqual(
+            profile.sql.list_users_without_access,
+            DEFAULT_SQL["list_users_without_access"],
+        )
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QGroupBox,
+    QHeaderView,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -219,9 +220,16 @@ class MainWindow(QMainWindow):
 
         all_users_group = QGroupBox("Wszyscy użytkownicy w wybranej bazie", self)
         all_users_layout = QVBoxLayout(all_users_group)
-        self.all_users_table = QTableWidget(0, 2, self)
-        self.all_users_table.setHorizontalHeaderLabels(["ID użytkownika", "Identyfikator"])
-        self.all_users_table.horizontalHeader().setStretchLastSection(True)
+        self.all_users_table = QTableWidget(0, 3, self)
+        self.all_users_table.setHorizontalHeaderLabels(
+            ["ID użytkownika", "Użytkownik", "Identyfikator"]
+        )
+        header = self.all_users_table.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        header.setMinimumSectionSize(120)
         self.all_users_table.verticalHeader().setVisible(False)
         self.all_users_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.all_users_table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -367,6 +375,14 @@ class MainWindow(QMainWindow):
                 padding: 5px 10px;
                 min-height: 24px;
             }
+            QLineEdit:read-only {
+                color: #324750;
+                background: #f4ecdf;
+            }
+            QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QPlainTextEdit:disabled {
+                color: #5a6c74;
+                background: #f1e6d8;
+            }
             QListWidget, QTableWidget, QPlainTextEdit {
                 background: #fffdfa;
                 color: #1f2f37;
@@ -392,6 +408,10 @@ class MainWindow(QMainWindow):
                 background: #a65f2b;
                 color: #fffaf3;
             }
+            QComboBox QAbstractItemView::item {
+                min-height: 24px;
+                padding: 6px 8px;
+            }
             QListWidget::item {
                 padding: 6px 8px;
                 border-radius: 8px;
@@ -414,6 +434,19 @@ class MainWindow(QMainWindow):
             }
             QStatusBar QLabel {
                 color: #fffaf3;
+            }
+            QMessageBox {
+                background: #efe6da;
+            }
+            QMessageBox QLabel {
+                color: #1f2f37;
+                min-width: 340px;
+            }
+            QToolTip {
+                background: #1d3340;
+                color: #fffaf3;
+                border: 1px solid #cfbca8;
+                padding: 6px 8px;
             }
             """
         )
@@ -621,8 +654,12 @@ class MainWindow(QMainWindow):
     def _populate_all_users(self, users: list[dict]) -> None:
         self.all_users_table.setRowCount(len(users))
         for row, user in enumerate(users):
+            full_name = str(user.get("full_name") or user["identifier"])
+            identifier = str(user.get("identifier") or "")
+            identifier_value = identifier if identifier.casefold() != full_name.casefold() else ""
             self.all_users_table.setItem(row, 0, QTableWidgetItem(str(user["id"])))
-            self.all_users_table.setItem(row, 1, QTableWidgetItem(user["identifier"]))
+            self.all_users_table.setItem(row, 1, QTableWidgetItem(full_name))
+            self.all_users_table.setItem(row, 2, QTableWidgetItem(identifier_value))
 
     def _refresh_access_lists(self) -> None:
         profile = self._current_profile()
