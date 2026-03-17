@@ -57,14 +57,65 @@ class DatabaseClient:
                 "Brak biblioteki pyodbc. Zainstaluj zaleznosci z requirements.txt."
             ) from PYODBC_IMPORT_ERROR
 
+    def _server_label(self, profile: DatabaseProfile) -> str:
+        server = profile.server.strip()
+        if profile.port.strip():
+            server = f"{server},{profile.port.strip()}"
+        return server
+
+    def _translate_connection_error(
+        self,
+        profile: DatabaseProfile,
+        exc: Exception,
+        database_name: str | None = None,
+    ) -> DatabaseClientError:
+        raw_message = str(exc)
+        lowered_message = raw_message.lower()
+        server_label = self._server_label(profile) or "(brak nazwy serwera)"
+        selected_database = (database_name if database_name is not None else profile.database).strip()
+        if not selected_database:
+            selected_database = "master"
+
+        if profile.is_example_profile:
+            return DatabaseClientError(
+                "Wybrany jest przykładowy profil połączenia. "
+                "Otwórz 'Konfiguracja SQL' i wpisz rzeczywistą nazwę serwera oraz bazy danych."
+            )
+        if "login failed for user" in lowered_message:
+            return DatabaseClientError(
+                "Logowanie do SQL Server zostało odrzucone. "
+                "Sprawdź tryb uwierzytelniania, login i hasło."
+            )
+        if "cannot open database" in lowered_message:
+            return DatabaseClientError(
+                f"Nie można otworzyć bazy '{selected_database}' na serwerze '{server_label}'. "
+                "Sprawdź nazwę bazy i uprawnienia użytkownika."
+            )
+        if (
+            "error locating server/instance specified" in lowered_message
+            or "server is not found or not accessible" in lowered_message
+        ):
+            return DatabaseClientError(
+                f"Nie można połączyć się z serwerem SQL '{server_label}'. "
+                "Sprawdź nazwę serwera lub instancji, czy usługa SQL Server działa "
+                "oraz czy serwer jest dostępny z tego komputera."
+            )
+        if "login timeout expired" in lowered_message:
+            return DatabaseClientError(
+                f"Upłynął limit czasu połączenia z serwerem SQL '{server_label}'. "
+                "Sprawdź połączenie sieciowe, VPN oraz dostępność instancji."
+            )
+        return DatabaseClientError(
+            "Nie udało się połączyć z SQL Server. "
+            "Sprawdź konfigurację profilu i szczegóły zapisane w logu."
+        )
+
     def _connection_string(
         self,
         profile: DatabaseProfile,
         database_name: str | None = None,
     ) -> str:
-        server = profile.server.strip()
-        if profile.port.strip():
-            server = f"{server},{profile.port.strip()}"
+        server = self._server_label(profile)
         selected_database = (database_name if database_name is not None else profile.database).strip()
         if not selected_database:
             selected_database = "master"
@@ -96,10 +147,21 @@ class DatabaseClient:
         database_name: str | None = None,
     ):
         self._ensure_driver()
-        return pyodbc.connect(
-            self._connection_string(profile, database_name=database_name),
-            timeout=profile.timeout_seconds,
-        )
+        if not profile.server.strip():
+            raise DatabaseClientError("Uzupełnij nazwę serwera SQL w konfiguracji profilu.")
+        try:
+            return pyodbc.connect(
+                self._connection_string(profile, database_name=database_name),
+                timeout=profile.timeout_seconds,
+            )
+        except DatabaseClientError:
+            raise
+        except Exception as exc:
+            raise self._translate_connection_error(
+                profile,
+                exc,
+                database_name=database_name,
+            ) from exc
 
     def _rows_to_dicts(self, cursor, rows: list[Any]) -> list[dict[str, Any]]:
         columns = [column[0] for column in cursor.description or []]

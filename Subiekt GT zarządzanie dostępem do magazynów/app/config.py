@@ -14,6 +14,13 @@ from app.defaults import (
     EXAMPLE_CONFIG_PATH,
 )
 
+EXAMPLE_PROFILE_NAMES = frozenset(
+    {
+        "Przykladowy serwer WIP".casefold(),
+        "Przykładowy serwer WIP".casefold(),
+    }
+)
+
 
 @dataclass
 class SqlTemplates:
@@ -87,6 +94,18 @@ class DatabaseProfile:
     @property
     def uses_windows_auth(self) -> bool:
         return self.authentication_mode == AUTH_MODE_WINDOWS
+
+    @property
+    def is_example_profile(self) -> bool:
+        return (
+            self.name.strip().casefold() in EXAMPLE_PROFILE_NAMES
+            and self.server.strip().casefold() == r".\SQLEXPRESS".casefold()
+            and not self.port.strip()
+            and self.database.strip().casefold() == "wip"
+            and self.authentication_mode == AUTH_MODE_WINDOWS
+            and not self.username.strip()
+            and not self.password
+        )
 
     @classmethod
     def normalize_authentication_mode(

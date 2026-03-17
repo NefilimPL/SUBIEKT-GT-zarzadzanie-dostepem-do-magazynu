@@ -121,6 +121,7 @@ class MainWindow(QMainWindow):
         hero_layout.setContentsMargins(24, 20, 24, 20)
         title = QLabel("Subiekt GT: dostęp do magazynów", self)
         title.setObjectName("heroTitle")
+        title.setWordWrap(True)
         subtitle = QLabel(
             "Wybierz profil serwera, bazę danych i magazyn, a następnie przeciągaj użytkowników między listami.",
             self,
@@ -131,6 +132,7 @@ class MainWindow(QMainWindow):
         hero_layout.addWidget(subtitle)
 
         metrics_layout = QHBoxLayout()
+        metrics_layout.setSpacing(12)
         self.total_users_value = self._create_metric_card(metrics_layout, "Wszyscy użytkownicy")
         self.with_access_value = self._create_metric_card(metrics_layout, "Z dostępem")
         self.without_access_value = self._create_metric_card(metrics_layout, "Bez dostępu")
@@ -230,10 +232,14 @@ class MainWindow(QMainWindow):
     def _create_metric_card(self, layout: QHBoxLayout, title: str) -> QLabel:
         frame = QFrame(self)
         frame.setObjectName("metricCard")
+        frame.setMinimumHeight(104)
         frame_layout = QVBoxLayout(frame)
-        label = QLabel(title, self)
+        frame_layout.setContentsMargins(16, 14, 16, 14)
+        frame_layout.setSpacing(6)
+        label = QLabel(title, frame)
         label.setObjectName("metricTitle")
-        value = QLabel("0", self)
+        label.setWordWrap(True)
+        value = QLabel("0", frame)
         value.setObjectName("metricValue")
         frame_layout.addWidget(label)
         frame_layout.addWidget(value)
@@ -252,6 +258,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(group)
         info = QLabel(description, self)
         info.setWordWrap(True)
+        info.setObjectName("groupDescription")
         layout.addWidget(info)
         layout.addWidget(widget, 1)
         button = QPushButton(button_text, self)
@@ -262,72 +269,118 @@ class MainWindow(QMainWindow):
     def _apply_styles(self) -> None:
         self.setStyleSheet(
             """
+            QWidget {
+                color: #21313a;
+                font-family: "Segoe UI";
+                font-size: 10pt;
+            }
             QMainWindow {
-                background: #f5f1e8;
+                background: #efe6da;
             }
             #heroFrame {
                 background: qlineargradient(
                     x1: 0, y1: 0, x2: 1, y2: 1,
-                    stop: 0 #20343b,
-                    stop: 1 #8a6a40
+                    stop: 0 #1d3340,
+                    stop: 0.55 #35566a,
+                    stop: 1 #8f5a2b
                 );
                 border-radius: 20px;
             }
             #heroTitle {
-                color: #fff8ef;
-                font-size: 30px;
+                color: #fffaf3;
+                font-size: 18pt;
                 font-weight: 700;
             }
             #heroSubtitle {
-                color: #efe2cf;
-                font-size: 14px;
-                padding-bottom: 10px;
+                color: #f7ead8;
+                font-size: 10pt;
+                padding-bottom: 8px;
             }
             #toolbarFrame, QGroupBox, #metricCard {
-                background: rgba(255, 251, 245, 0.94);
-                border: 1px solid #d8c8b5;
+                background: rgba(255, 250, 245, 0.98);
+                border: 1px solid #d6c1aa;
                 border-radius: 18px;
             }
             QGroupBox {
-                margin-top: 12px;
-                padding-top: 12px;
+                margin-top: 14px;
+                padding: 18px 16px 16px 16px;
                 font-weight: 600;
             }
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 16px;
+                padding: 0 6px;
+                color: #1d3340;
+                background: rgba(255, 250, 245, 0.98);
+            }
+            QLabel {
+                color: #21313a;
+            }
+            #groupDescription {
+                color: #51646d;
+            }
             #metricTitle {
-                color: #6e5a43;
-                font-size: 12px;
-                text-transform: uppercase;
+                color: #6d5642;
+                font-size: 9pt;
+                font-weight: 700;
             }
             #metricValue {
-                color: #20343b;
-                font-size: 28px;
+                color: #1d3340;
+                font-size: 17pt;
                 font-weight: 700;
             }
             QPushButton {
-                background: #20343b;
-                color: white;
+                background: #1d3340;
+                color: #fffaf3;
                 border: 0;
                 border-radius: 12px;
                 padding: 10px 16px;
+                min-height: 18px;
                 font-weight: 600;
             }
             QPushButton:hover {
-                background: #2a464f;
+                background: #294759;
             }
             QPushButton:pressed {
-                background: #15282d;
+                background: #162933;
             }
             QComboBox, QListWidget, QTableWidget, QLineEdit, QPlainTextEdit, QSpinBox {
-                background: #fffef9;
-                border: 1px solid #d8c8b5;
+                background: #fffdfa;
+                color: #1f2f37;
+                border: 1px solid #cfbca8;
                 border-radius: 12px;
                 padding: 8px;
-                selection-background-color: #c8823e;
-                selection-color: white;
+                selection-background-color: #a65f2b;
+                selection-color: #fffaf3;
+            }
+            QComboBox::drop-down {
+                border: 0;
+                width: 28px;
+            }
+            QComboBox QAbstractItemView,
+            QListWidget::item:selected,
+            QTableWidget::item:selected {
+                background: #a65f2b;
+                color: #fffaf3;
+            }
+            QTableWidget {
+                gridline-color: #e4d4c3;
+                alternate-background-color: #faf3ea;
+            }
+            QHeaderView::section {
+                background: #ead9c5;
+                color: #1d3340;
+                border: 0;
+                border-bottom: 1px solid #cfbca8;
+                padding: 8px 10px;
+                font-weight: 700;
             }
             QStatusBar {
-                background: #20343b;
-                color: #fff8ef;
+                background: #1d3340;
+                color: #fffaf3;
+            }
+            QStatusBar QLabel {
+                color: #fffaf3;
             }
             """
         )
@@ -362,7 +415,7 @@ class MainWindow(QMainWindow):
             index = 0
         self.profile_combo.setCurrentIndex(index)
         self.profile_combo.blockSignals(False)
-        self.refresh_all()
+        self._auto_activate_selected_profile()
 
     def _current_profile(self) -> DatabaseProfile | None:
         profile_id = self.profile_combo.currentData()
@@ -375,6 +428,27 @@ class MainWindow(QMainWindow):
     def _current_warehouse_symbol(self) -> str:
         warehouse_symbol = self.warehouse_combo.currentData()
         return warehouse_symbol or self.warehouse_combo.currentText().strip()
+
+    def _auto_activate_selected_profile(self) -> None:
+        profile = self._current_profile()
+        if profile is None:
+            self._clear_screen()
+            return
+        if profile.is_example_profile:
+            self._clear_screen()
+            self._set_status(
+                "Wybrany jest przykładowy profil SQL. "
+                "Otwórz 'Konfiguracja SQL' i wpisz rzeczywisty serwer oraz bazę danych."
+            )
+            return
+        if not profile.server.strip() or not profile.database.strip():
+            self._clear_screen()
+            self._set_status(
+                "Profil połączenia jest niekompletny. "
+                "Uzupełnij serwer i bazę danych w 'Konfiguracja SQL'."
+            )
+            return
+        self.refresh_all()
 
     def refresh_all(self, *_args) -> None:
         profile = self._current_profile()
@@ -579,7 +653,7 @@ class MainWindow(QMainWindow):
             return
         self.config.selected_profile_id = profile.id
         self.store.save(self.config)
-        self.refresh_all()
+        self._auto_activate_selected_profile()
 
     def _on_database_selected(self, *_args) -> None:
         profile = self._current_profile()

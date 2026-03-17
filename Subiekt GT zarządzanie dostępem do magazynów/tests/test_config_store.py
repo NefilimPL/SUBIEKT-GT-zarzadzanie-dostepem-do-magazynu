@@ -37,6 +37,17 @@ class ConfigStoreTests(unittest.TestCase):
         self.assertEqual(profile.authentication_mode, "sql_server")
         self.assertFalse(profile.uses_windows_auth)
 
+    def test_create_default_profile_is_marked_as_example(self) -> None:
+        profile = DatabaseProfile.create_default()
+
+        self.assertTrue(profile.is_example_profile)
+
+    def test_profile_with_custom_server_is_not_marked_as_example(self) -> None:
+        profile = DatabaseProfile.create_default()
+        profile.server = "virtiv005"
+
+        self.assertFalse(profile.is_example_profile)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from app.config import DatabaseProfile
 from app.database import DatabaseClient, DatabaseClientError, render_sql_template
@@ -53,6 +54,35 @@ class SqlTemplateTests(unittest.TestCase):
 
         self.assertIn("UID=sa", connection_string)
         self.assertIn("PWD=secret", connection_string)
+
+    @patch("app.database.pyodbc")
+    def test_connect_raises_example_profile_message_for_default_profile(self, pyodbc_module) -> None:
+        profile = DatabaseProfile.create_default()
+        client = DatabaseClient(configure_logging())
+        pyodbc_module.connect.side_effect = Exception(
+            "Error Locating Server/Instance Specified; Server is not found or not accessible."
+        )
+
+        with self.assertRaises(DatabaseClientError) as context:
+            client._connect(profile)
+
+        self.assertIn("przykładowy profil połączenia", str(context.exception).casefold())
+
+    @patch("app.database.pyodbc")
+    def test_connect_raises_friendly_server_message_for_custom_profile(self, pyodbc_module) -> None:
+        profile = DatabaseProfile.create_default()
+        profile.name = "Produkcyjny WIP"
+        profile.server = "virtiv005\\INSERTGT"
+        client = DatabaseClient(configure_logging())
+        pyodbc_module.connect.side_effect = Exception(
+            "Error Locating Server/Instance Specified; Server is not found or not accessible."
+        )
+
+        with self.assertRaises(DatabaseClientError) as context:
+            client._connect(profile)
+
+        self.assertIn("virtiv005\\INSERTGT", str(context.exception))
+        self.assertIn("Nie można połączyć się z serwerem SQL", str(context.exception))
 
 
 if __name__ == "__main__":
