@@ -1,4 +1,5 @@
 # Subiekt GT - zarządzanie dostępem do magazynów
+<img width="1540" height="960" alt="python_3LHNKmypcO" src="https://github.com/user-attachments/assets/337ebe09-55c0-4ddc-bcfc-5e97ab99cbff" />
 
 Desktopowa aplikacja w Pythonie do nadawania i odbierania dostępu użytkowników Subiekta GT do magazynów zapisanych w bazach Microsoft SQL Server.
 
@@ -23,6 +24,8 @@ W wielu wdrożeniach Subiekta GT dostęp do magazynów jest rozproszony, ręczni
 | Wdrożenia i utrzymanie | Test połączenia, test SQL i osobne profile dla różnych serwerów |
 | Audyt operacyjny | Podgląd wszystkich użytkowników oraz rozdzielenie na listy z dostępem i bez dostępu |
 | Dostosowanie do nietypowych baz | Edytowalne zapytania SQL dla każdej funkcji aplikacji |
+<img width="1280" height="820" alt="python_47bDS2nuQX" src="https://github.com/user-attachments/assets/8533b62f-9385-42d3-b5ad-c37626ca7b1f" />
+<img width="1280" height="820" alt="python_vX47YAZvDI" src="https://github.com/user-attachments/assets/72b3aefa-4552-455a-aa36-d73c3d1f55d0" />
 
 ## Jak to działa
 
