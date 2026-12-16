@@ -1,19 +1,29 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
 from app.bootstrap import DependencyBootstrapper
 
 
-PROJECT_DIR = Path(__file__).resolve().parent
+SCRIPT_PATH = Path(__file__).resolve()
+PROJECT_DIR = SCRIPT_PATH.parent
 REQUIREMENTS_PATH = PROJECT_DIR / "requirements.txt"
+
+
+if __name__ == "__main__" and sys.platform == "win32" and sys.prefix == sys.base_prefix:
+    # Explorer opens .pyw with the registered Python, which may be outside the project environment.
+    executable_name = "pythonw.exe" if Path(sys.executable).stem.lower() == "pythonw" else "python.exe"
+    project_python = PROJECT_DIR / ".venv" / "Scripts" / executable_name
+    if project_python.is_file():
+        raise SystemExit(subprocess.call([str(project_python), str(SCRIPT_PATH), *sys.argv[1:]]))
 
 
 def ensure_runtime_dependencies() -> None:
     bootstrapper = DependencyBootstrapper(
         requirements_path=REQUIREMENTS_PATH,
-        script_path=Path(__file__).resolve(),
+        script_path=SCRIPT_PATH,
     )
     if not bootstrapper.ensure_dependencies():
         raise SystemExit(1)
